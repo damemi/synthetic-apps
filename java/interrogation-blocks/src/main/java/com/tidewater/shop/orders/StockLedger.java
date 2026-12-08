@@ -13,7 +13,7 @@ public class StockLedger {
     private static final String[] SKUS = {"SKU-1042", "SKU-2210", "SKU-3377"};
 
     private final long work = Knobs.millisEnv("STOCK_LEDGER_MS", 5);
-    private final int failEvery = Knobs.intEnv("STOCK_FAIL_EVERY", 8);
+    private final int failEvery = Knobs.intEnv("STOCK_FAIL_EVERY", 4);
 
     public long debit(long order) {
         long x = order | 1;

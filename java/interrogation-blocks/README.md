@@ -7,7 +7,7 @@ answer, placed four application frames below the HTTP entry span, so a run walks
 | Case | Question | Endpoint | What the run should find |
 | --- | --- | --- | --- |
 | `latency_breakdown` | Where does the slowest transaction spend its time? | `GET /checkout/quote` | Most of its 235 ms is in `TaxTableLookup.resolveJurisdiction` |
-| `error_breakdown` | Where do the failing requests fail? | `POST /orders` | The failures are in `StockLedger.debit` (1 order in 8), and fewer in `CardValidator.check` (1 in 25) |
+| `error_breakdown` | Where do the failing requests fail? | `POST /orders` | The failures are in `StockLedger.debit` (1 order in 4), and fewer in `CardValidator.check` (1 in 10) |
 | `tail_latency` | Why are some requests much slower than the rest? | `GET /search` | The tail is in `SegmentReader.readSegment`: 1 call in 12 takes 700 ms against 6 ms |
 
 The cases do not overlap. The quote is the slowest transaction and has no tail and no errors. Orders are fast and are
@@ -28,13 +28,13 @@ GET /checkout/quote                                  ~235 ms, steady
         quote.TaxTableLookup.resolveJurisdiction     170 ms   <- latency_breakdown
       quote.ShippingEstimator.estimate               22 ms
 
-POST /orders                                         ~20 ms, about 16% return 500
+POST /orders                                         ~20 ms, about 35% return 500
   orders.OrderController.place
     orders.OrderService.placeOrder                   3 ms
       orders.InventoryService.reserve                3 ms
-        orders.StockLedger.debit                     5 ms, throws for 1 order in 8    <- error_breakdown
+        orders.StockLedger.debit                     5 ms, throws for 1 order in 4    <- error_breakdown
       orders.PaymentService.authorize                3 ms
-        orders.CardValidator.check                   4 ms, throws for 1 order in 25
+        orders.CardValidator.check                   4 ms, throws for 1 order in 10
 
 GET /search                                          ~20 ms, 1 in 12 takes ~700 ms
   search.SearchController.search
@@ -53,6 +53,9 @@ How it is built, and why:
 - **Every method burns CPU in a loop of its own.** The call graph comes from on-CPU profiles, which cannot see a
   thread that sleeps. Each loop runs for a set time, so latencies are the same on any machine.
 - **Failures and slow calls come on a fixed rotation,** not at random, so every window has the same share of them.
+- **Enough failures per round.** A round measures about 30 seconds, and a block does not count a transaction with
+  fewer than 5 requests in it. Failed orders are a transaction of their own (`POST /orders` with status 500), so the
+  failure rate and the load keep them at about 40 per round. With too few, the block hands the run to the model.
 - **`-XX:CompileCommand=dontinline`** keeps every method its own frame.
 - **No Spring proxies.** Classes are `@Component` or `@Service`; a proxied class shows up in profiles under another
   name than the probed method.
@@ -70,7 +73,7 @@ make deploy
 ```
 
 That builds the image in Depot, creates the `blocks-demo` namespace with a pull secret, deploys the app with an Odigos
-`Source`, and starts the load generator (1 quote, 2 orders and 3 searches per second). Give it a few minutes of
+`Source`, and starts the load generator (1 quote, 4 orders and 3 searches per second). Give it a few minutes of
 traffic before starting an interrogation, so the call graphs and timings exist.
 
 Start one interrogation per case on the `shop` Deployment, from the UI or the API. Allow custom instrumentation, or

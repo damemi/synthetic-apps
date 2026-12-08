@@ -8,7 +8,7 @@ import com.tidewater.shop.Knobs;
 @Component
 public class CardValidator {
     private final long work = Knobs.millisEnv("CARD_VALIDATOR_MS", 4);
-    private final int failEvery = Knobs.intEnv("CARD_FAIL_EVERY", 25);
+    private final int failEvery = Knobs.intEnv("CARD_FAIL_EVERY", 10);
 
     public long check(long order) {
         long x = order | 1;
